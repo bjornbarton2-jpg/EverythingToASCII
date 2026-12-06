@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Glyphcast – image, GIF and 3D to ASCII</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f1ec;--panel:#fbfaf7;--ink:#1d2430;--mute:#6b7280;--line:#d9d5cb;--accent:#2f5d8a;--accent-ink:#fff;--stage:#0f1722;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#12161d;--panel:#1a2029;--ink:#e6eaf0;--mute:#8d98a8;--line:#2a323f;--accent:#7fb0e3;--accent-ink:#0c1118;--stage:#090d13;color-scheme:dark}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;max-width:1240px;margin:0 auto;padding:20px}
+@media(max-width:840px){.app{grid-template-columns:1fr}}
+h1{font-size:22px;margin:0 0 2px;letter-spacing:-.01em}.sub{color:var(--mute);margin:0 0 14px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.tabs{display:flex;gap:4px;margin-bottom:12px;background:var(--bg);padding:3px;border-radius:8px}
+.tabs button{flex:1;border:0;background:transparent}.tabs button[aria-selected=true]{background:var(--panel);box-shadow:0 0 0 1px var(--line)}
+.drop{border:1.5px dashed var(--line);border-radius:8px;padding:16px;text-align:center;cursor:pointer;color:var(--mute);transition:border-color .15s,background .15s}
+.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent);outline:none}
+.drop b{color:var(--ink);display:block}
+h2{font-size:13px;margin:18px 0 6px;color:var(--mute);font-weight:500}
+label{font-size:13px;font-weight:500;margin:12px 0 4px;display:flex;justify-content:space-between}label span{color:var(--mute);font-weight:400;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,input[type=number]{width:100%;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.chk{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:400}
+button{font:inherit;font-weight:500;padding:7px 11px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}button:disabled{opacity:.5;cursor:wait}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chips button{padding:4px 10px;border-radius:99px;font-size:13px}
+.stagewrap{display:flex;flex-direction:column;gap:10px;min-width:0}
+.stage{background:var(--stage);border-radius:10px;padding:16px;display:flex;align-items:center;justify-content:center;min-height:380px;overflow:hidden}
+canvas{max-width:100%;height:auto;display:block}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar .len{width:92px}.bar .grow{flex:1;color:var(--mute);font-size:13px;min-width:140px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<main class="app">
+<section class="panel" aria-label="Controls">
+  <h1>Glyphcast</h1>
+  <p class="sub">Images, GIFs and 3D models to animated text. Runs in your browser; nothing is uploaded.</p>
+  <div class="tabs" role="tablist"><button role="tab" id="tab2d" aria-selected="true">Image / GIF</button><button role="tab" id="tab3d" aria-selected="false">3D model</button></div>
+  <div class="drop" id="drop" tabindex="0" role="button"><b id="dropT">Drop an image or GIF</b><span id="dropS">or click to browse</span></div>
+  <input type="file" id="file" hidden>
+  <div class="row"><button id="demo">Load demo</button></div>
+
+  <h2>Presets</h2><div class="row chips" id="presets" style="margin-top:0"></div>
+
+  <h2>Look</h2>
+  <label for="method">Method</label>
+  <select id="method"><option value="tone">Tone (brightness)</option><option value="edges">Edges only</option><option value="hybrid">Edges + tone</option></select>
+  <label>Width <span id="vcols"></span></label><input type="range" id="cols" min="20" max="220" value="90">
+  <label>Contrast <span id="vcon"></span></label><input type="range" id="con" min="0.5" max="3" step="0.05" value="1.3">
+  <label>Edge strength <span id="vedge"></span></label><input type="range" id="edge" min="0" max="1" step="0.01" value="0.55">
+  <label for="ramp">Characters</label>
+  <select id="ramp"><option value="classic">Classic  .:-=+*#%@</option><option value="detailed">Detailed (70 levels)</option><option value="blocks">Blocks  ░▒▓█</option><option value="binary">Binary  01</option></select>
+  <label for="color">Colour</label>
+  <select id="color"><option value="mono">Mono</option><option value="amber">Amber terminal</option><option value="green">Green terminal</option><option value="paper">Ink on paper</option><option value="blue">Blueprint</option><option value="full">Original colours</option></select>
+  <label class="chk"><input type="checkbox" id="inv"> Invert brightness</label>
+
+  <h2>Motion</h2>
+  <label>Playback speed <span id="vspd"></span></label><input type="range" id="spd" min="0.25" max="3" step="0.05" value="1">
+
+  <div id="sec3d" class="hide">
+    <h2>3D model</h2>
+    <label>Spin °/s <span id="vrot"></span></label><input type="range" id="rot" min="0" max="180" step="5" value="40">
+    <label>Zoom <span id="vzoom"></span></label><input type="range" id="zoom" min="0.5" max="3" step="0.05" value="1">
+    <label for="axis">Spin axis</label><select id="axis"><option value="y">Vertical (Y)</option><option value="x">Horizontal (X)</option><option value="z">Roll (Z)</option></select>
+    <label class="chk"><input type="checkbox" id="clay"> Plain white material</label>
+    <label class="chk hide" id="clipRow"><input type="checkbox" id="clip" checked> Play model's own animation</label>
+    <p class="sub" style="margin-top:10px;font-size:13px">Drag the preview to orbit, scroll to zoom.</p>
+  </div>
+</section>
+
+<section class="stagewrap">
+  <div class="stage"><canvas id="out" aria-label="ASCII output"></canvas></div>
+  <div class="bar">
+    <button id="play" class="primary">Pause</button><button id="copy">Copy text</button><button id="png">Save PNG</button>
+    <span class="grow" id="info"></span>
+  </div>
+  <div class="bar panel" style="padding:10px">
+    <label for="len" style="margin:0">Length (s)</label><input type="number" id="len" class="len" min="0.5" max="30" step="0.5" value="6">
+    <button id="gif" class="primary">Export GIF</button><button id="webm">Record video</button><button id="html">Export HTML</button>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const RAMPS={classic:" .:-=+*#%@",detailed:" .'`^,:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",blocks:" ░▒▓█",binary:" 01"};
+const COLORS={mono:{fg:"#e8eef5"},amber:{fg:"#ffb454"},green:{fg:"#5df29a"},paper:{fg:"#2a2620",bg:"#efe9db"},blue:{fg:"#cfe8ff",bg:"#0b2a5b"},full:{}};
+const PRESETS={
+ "Matrix":{color:"green",ramp:"binary",method:"tone",con:1.8,inv:false,cols:110},
+ "Newsprint":{color:"paper",ramp:"classic",method:"tone",con:1.4,inv:true,cols:120},
+ "Old terminal":{color:"amber",ramp:"classic",method:"tone",con:1.3,inv:false,cols:80},
+ "Blueprint":{color:"blue",ramp:"detailed",method:"hybrid",con:1.4,inv:false,edge:.55,cols:120},
+ "Sketch":{color:"paper",ramp:"classic",method:"edges",con:1.5,inv:false,edge:.6,cols:130},
+ "Block pop":{color:"full",ramp:"blocks",method:"tone",con:1.2,inv:false,cols:60}};
+const EDGE=["-","\\","|","/"];
+const out=$("out"),ctx=out.getContext("2d"),probe=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+let mode="2d",frames=[],fi=0,acc=0,last=0,playing=true,busy=false,lastText="",t3=0,T=null;
+const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");setTimeout(()=>t.classList.remove("on"),2200)};
+const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+const stageBg=()=>getComputedStyle(document.documentElement).getPropertyValue("--stage").trim();
+const colors=()=>{const k=$("color").value,c=COLORS[k];return{full:k==="full",fg:c.fg||"#ffffff",bg:c.bg||stageBg()}};
+
+/* ---------- ASCII renderer (tone / edges / hybrid) ---------- */
+function renderAscii(src,dpr){
+  const sw=src.width,sh=src.height,cols=+$("cols").value,fs=10,font=`${fs*dpr}px ui-monospace,Menlo,Consolas,monospace`;
+  ctx.font=font;const cw=ctx.measureText("M").width/dpr,ch=fs*1.05,rows=Math.max(1,Math.round(cols*(sh/sw)*(cw/ch)));
+  probe.canvas.width=cols;probe.canvas.height=rows;probe.drawImage(src,0,0,cols,rows);
+  const d=probe.getImageData(0,0,cols,rows).data,con=+$("con").value,inv=$("inv").checked,method=$("method").value,ramp=RAMPS[$("ramp").value];
+  const L=new Float32Array(cols*rows);
+  for(let i=0;i<L.length;i++){const a=d[i*4+3]/255;let l=(.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2])/255*a;l=Math.min(1,Math.max(0,(l-.5)*con+.5));L[i]=a?l:0}
+  const thr=(1-+$("edge").value)*2.5+.15,g=(x,y)=>L[Math.min(rows-1,Math.max(0,y))*cols+Math.min(cols-1,Math.max(0,x))];
+  const C=colors();
+  out.width=Math.ceil(cols*cw*dpr);out.height=Math.ceil(rows*ch*dpr);out.style.width=cols*cw+"px";
+  ctx.font=font;ctx.textBaseline="top";ctx.fillStyle=C.bg;ctx.fillRect(0,0,out.width,out.height);ctx.fillStyle=C.fg;
+  let text="";
+  for(let y=0;y<rows;y++){let line="";
+    for(let x=0;x<cols;x++){const i=y*cols+x;let c=" ";
+      if(d[i*4+3]>0){
+        if(method!=="tone"){
+          const gx=g(x+1,y-1)+2*g(x+1,y)+g(x+1,y+1)-g(x-1,y-1)-2*g(x-1,y)-g(x-1,y+1);
+          const gy=g(x-1,y+1)+2*g(x,y+1)+g(x+1,y+1)-g(x-1,y-1)-2*g(x,y-1)-g(x+1,y-1);
+          if(Math.hypot(gx,gy)>thr){let a=Math.atan2(gx,-gy);if(a<0)a+=Math.PI;c=EDGE[Math.round(a/(Math.PI/4))%4]}
+        }
+        if(c===" "&&method!=="edges"){const l=inv?1-L[i]:L[i];c=ramp[Math.round(l*(ramp.length-1))]}
+      }
+      line+=c;
+      if(c!==" "){if(C.full)ctx.fillStyle=`rgb(${d[i*4]},${d[i*4+1]},${d[i*4+2]})`;ctx.fillText(c,x*cw*dpr,y*ch*dpr)}
+    }
+    text+=line+"\n"}
+  return text;
+}
+
+/* ---------- 2D loading ---------- */
+async function loadImage(file){
+  let list=[];
+  if(file.type==="image/gif"&&"ImageDecoder"in window){
+    const dec=new ImageDecoder({data:await file.arrayBuffer(),type:file.type});await dec.tracks.ready;
+    const n=dec.tracks.selectedTrack.frameCount;
+    for(let i=0;i<n;i++){const{image}=await dec.decode({frameIndex:i});list.push({src:await createImageBitmap(image),dur:Math.max(20,(image.duration||1e5)/1000)});image.close()}
+  }else{list=[{src:await createImageBitmap(file),dur:100}];if(file.type==="image/gif")toast("This browser can't read GIF frames – showing frame 1")}
+  setMode("2d");frames=list;fi=0;acc=0;setLen2d();$("info").textContent=`${file.name} · ${list.length} frame${list.length>1?"s":""}`;
+}
+const setLen2d=()=>{const t=frames.reduce((s,f)=>s+f.dur,0)/1000/(+$("spd").value);$("len").value=Math.min(30,Math.max(.5,+t.toFixed(1)))};
+function demo2d(){
+  const W=160,H=120,N=36,list=[];
+  for(let f=0;f<N;f++){const c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d");g.fillStyle="#000";g.fillRect(0,0,W,H);const t=f/N*Math.PI*2;
+    for(let r=5;r>=1;r--){const cx=W/2+Math.cos(t+r)*18,cy=H/2+Math.sin(t*2+r)*10,gr=g.createRadialGradient(cx,cy,0,cx,cy,r*12);
+      gr.addColorStop(0,`hsl(${(f*10+r*50)%360} 90% 70%)`);gr.addColorStop(1,"#000");g.fillStyle=gr;g.beginPath();g.arc(cx,cy,r*12,0,7);g.fill()}
+    list.push({src:c,dur:60})}
+  setMode("2d");frames=list;fi=0;acc=0;setLen2d();$("info").textContent="Demo · 36 frames";
+}
+
+/* ---------- 3D ---------- */
+function initThree(){
+  if(T)return true;if(typeof THREE==="undefined"||!THREE.GLTFLoader){toast("3D libraries didn't load (needs internet once)");return false}
+  const r=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});r.setSize(480,360,false);r.setClearColor(0,0);r.outputEncoding=THREE.sRGBEncoding;
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,4/3,.1,100),pivot=new THREE.Group();scene.add(pivot,new THREE.AmbientLight(0xffffff,.45));
+  const k=new THREE.DirectionalLight(0xffffff,1.1);k.position.set(3,4,5);const f=new THREE.DirectionalLight(0xffffff,.35);f.position.set(-4,-1,-2);scene.add(k,f);
+  const ctl=new THREE.OrbitControls(cam,out);
+  const clay=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6,metalness:0});clay.skinning=true;
+  T={r,scene,cam,pivot,ctl,clay,mixer:null,obj:null,canvas:r.domElement};return true;
+}
+function setModel(obj,clips){
+  if(T.obj)T.pivot.remove(T.obj);
+  const box=new THREE.Box3().setFromObject(obj),sph=box.getBoundingSphere(new THREE.Sphere());
+  obj.position.sub(sph.center);T.pivot.add(obj);T.obj=obj;
+  const d=sph.radius/Math.sin(THREE.MathUtils.degToRad(T.cam.fov/2))*1.05;
+  T.cam.near=d/100;T.cam.far=d*10;T.cam.updateProjectionMatrix();T.cam.position.set(0,d*.2,d);T.ctl.target.set(0,0,0);T.ctl.update();
+  T.mixer=clips&&clips.length?new THREE.AnimationMixer(obj):null;if(T.mixer)clips.forEach(c=>T.mixer.clipAction(c).play());
+  $("clipRow").classList.toggle("hide",!T.mixer);applyClay();t3=0;setLen3d();
+}
+function applyClay(){if(!T||!T.obj)return;T.obj.traverse(m=>{if(m.isMesh){m.userData.o=m.userData.o||m.material;m.material=$("clay").checked?T.clay:m.userData.o}})}
+const setLen3d=()=>{const r=+$("rot").value;$("len").value=r?Math.min(30,+(360/r/(+$("spd").value)).toFixed(1)):6};
+function step3d(t){
+  T.pivot.rotation.set(0,0,0);T.pivot.rotation[$("axis").value]=t*(+$("rot").value)*Math.PI/180;
+  if(T.mixer&&$("clip").checked)T.mixer.setTime(t);
+  T.cam.zoom=+$("zoom").value;T.cam.updateProjectionMatrix();T.r.render(T.scene,T.cam);
+}
+function demo3d(){
+  if(!initThree())return;setMode("3d");
+  setModel(new THREE.Mesh(new THREE.TorusKnotGeometry(1,.35,160,24),new THREE.MeshStandardMaterial({color:0x55aaff,roughness:.35,metalness:.2})));
+  $("info").textContent="Demo · torus knot";
+}
+async function loadGlb(file){
+  if(!initThree())return;
+  new THREE.GLTFLoader().parse(await file.arrayBuffer(),"",g=>{setMode("3d");setModel(g.scene,g.animations);$("info").textContent=`${file.name} · ${g.animations.length} animation clip(s)`},e=>{console.error(e);toast("Couldn't read that 3D file")});
+}
+
+/* ---------- mode / file routing ---------- */
+function setMode(m){
+  mode=m;$("tab2d").setAttribute("aria-selected",m==="2d");$("tab3d").setAttribute("aria-selected",m==="3d");
+  $("sec3d").classList.toggle("hide",m!=="3d");out.style.touchAction=m==="3d"?"none":"";
+  if(T)T.ctl.enabled=m==="3d";
+  $("dropT").textContent=m==="3d"?"Drop a .glb file":"Drop an image or GIF";$("file").accept=m==="3d"?".glb,.gltf":"image/*,.glb,.gltf";
+}
+async function loadFile(file){
+  if(!file)return;
+  try{if(/\.(glb|gltf)$/i.test(file.name))await loadGlb(file);else if(file.type.startsWith("image/"))await loadImage(file);else toast("Use an image, GIF or .glb file")}
+  catch(e){console.error(e);toast("Couldn't read that file")}
+}
+
+/* ---------- export ---------- */
+const download=(blob,name)=>{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+const lock=v=>["gif","webm","html"].forEach(i=>$(i).disabled=v);
+async function sequence(fn){
+  busy=true;lock(true);
+  try{
+    if(mode==="3d"){const fps=15,n=Math.max(1,Math.round(+$("len").value*fps));
+      for(let i=0;i<n;i++){step3d(i/fps);await fn(renderAscii(T.canvas,1),1000/fps,i,n);if(i%3===0)await sleep(0)}}
+    else{const n=frames.length;for(let i=0;i<n;i++){await fn(renderAscii(frames[i].src,1),frames[i].dur/+$("spd").value,i,n);if(i%2===0)await sleep(0)}}
+  }finally{busy=false;lock(false)}
+}
+function lzw(ix){
+  const o=[];let cur=0,sh=0,size=9,next=258,dict=new Map();
+  const emit=c=>{cur|=c<<sh;sh+=size;while(sh>=8){o.push(cur&255);cur>>=8;sh-=8}};
+  emit(256);let p=ix[0];
+  for(let i=1;i<ix.length;i++){const k=ix[i],key=(p<<8)|k,v=dict.get(key);
+    if(v!==undefined)p=v;else{emit(p);if(next===4096){emit(256);dict.clear();size=9;next=258}else{if(next>=(1<<size))size++;dict.set(key,next++)}p=k}}
+  emit(p);emit(257);if(sh>0)o.push(cur&255);return o;
+}
+function gifBytes(fr,w,h,pal){
+  const o=[],w16=n=>o.push(n&255,(n>>8)&255),str=s=>[...s].map(c=>c.charCodeAt(0));
+  o.push(...str("GIF89a"));w16(w);w16(h);o.push(0xF7,0,0);for(let i=0;i<768;i++)o.push(pal[i]);
+  o.push(0x21,0xFF,11,...str("NETSCAPE2.0"),3,1,0,0,0);
+  for(const f of fr){o.push(0x21,0xF9,4,0);w16(Math.max(2,Math.round(f.delay/10)));o.push(0,0,0x2C);w16(0);w16(0);w16(w);w16(h);o.push(0,8);
+    const z=lzw(f.ix);for(let i=0;i<z.length;i+=255){const c=z.slice(i,i+255);o.push(c.length);for(const b of c)o.push(b)}o.push(0)}
+  o.push(0x3B);return new Uint8Array(o);
+}
+async function exportGif(){
+  const C=colors(),fr=[],pal=new Uint8Array(768);let w=0,h=0;
+  const fg=hex(C.fg),bg=hex(C.bg),v=fg.map((x,i)=>x-bg[i]),vv=v[0]**2+v[1]**2+v[2]**2||1;
+  for(let i=0;i<256;i++){const q=C.full?[((i>>5)&7)*255/7,((i>>2)&7)*255/7,(i&3)*255/3]:bg.map((b,j)=>b+v[j]*i/255);pal.set(q.map(Math.round),i*3)}
+  await sequence(async(t,delay,i,n)=>{
+    w=out.width;h=out.height;const d=ctx.getImageData(0,0,w,h).data,ix=new Uint8Array(w*h);
+    for(let p=0;p<ix.length;p++){const r=d[p*4],g=d[p*4+1],b=d[p*4+2];
+      ix[p]=C.full?(r&0xE0)|((g&0xE0)>>3)|(b>>6):Math.min(255,Math.max(0,Math.round(255*((r-bg[0])*v[0]+(g-bg[1])*v[1]+(b-bg[2])*v[2])/vv)))}
+    fr.push({ix,delay});$("info").textContent=`Encoding GIF ${i+1}/${n}…`});
+  download(new Blob([gifBytes(fr,w,h,pal)],{type:"image/gif"}),"ascii.gif");$("info").textContent="GIF saved";
+}
+async function exportHtml(){
+  const C=colors(),F=[],D=[];if(C.full)toast("HTML export is single-colour – using white text");
+  await sequence(async(t,d,i,n)=>{F.push(t);D.push(Math.round(d));$("info").textContent=`Collecting ${i+1}/${n}…`});
+  const fg=C.full?"#ffffff":C.fg,bg=C.bg;
+  const s=`<!DOCTYPE html><meta charset=utf-8><title>ASCII animation</title><body style="margin:0;background:${bg};display:grid;place-items:center;min-height:100vh"><pre id=p style="color:${fg};font:10px/10.5px ui-monospace,Menlo,Consolas,monospace;margin:0;max-width:100vw;overflow:hidden"></pre><script>const F=${JSON.stringify(F)},D=${JSON.stringify(D)};let i=0;const p=document.getElementById("p");(function n(){p.textContent=F[i];setTimeout(n,D[i]);i=(i+1)%F.length})()<\/script>`;
+  download(new Blob([s],{type:"text/html"}),"ascii-animation.html");$("info").textContent="HTML saved";
+}
+async function recordVideo(){
+  const types=["video/webm;codecs=vp9","video/webm","video/mp4"],mt=types.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+  if(!mt)return toast("Video recording isn't supported in this browser");
+  const len=+$("len").value;fi=0;acc=0;t3=0;playing=true;$("play").textContent="Pause";
+  const rec=new MediaRecorder(out.captureStream(30),{mimeType:mt,videoBitsPerSecond:6e6}),ch=[];rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  const done=new Promise(r=>rec.onstop=r);lock(true);rec.start();
+  for(let s=0;s<len;s+=.5){$("info").textContent=`Recording… ${Math.round(s)}/${len}s`;await sleep(500)}
+  rec.stop();await done;lock(false);download(new Blob(ch,{type:mt}),"ascii."+(mt.includes("mp4")?"mp4":"webm"));$("info").textContent="Video saved";
+}
+
+/* ---------- loop ---------- */
+function loop(t){
+  const dt=t-last;last=t;
+  if(!busy){
+    const dpr=window.devicePixelRatio||1;
+    if(mode==="3d"&&T&&T.obj){if(playing)t3+=dt/1000*(+$("spd").value);step3d(t3);T.ctl.update();lastText=renderAscii(T.canvas,dpr)}
+    else if(frames.length){if(playing&&frames.length>1){acc+=dt*(+$("spd").value);while(acc>=frames[fi].dur){acc-=frames[fi].dur;fi=(fi+1)%frames.length}}lastText=renderAscii(frames[fi].src,dpr)}
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- UI wiring ---------- */
+const labels={cols:v=>v+" chars",con:v=>(+v).toFixed(2),edge:v=>Math.round(v*100)+"%",spd:v=>(+v).toFixed(2)+"×",rot:v=>v+"°/s",zoom:v=>(+v).toFixed(2)+"×"};
+const sync=()=>Object.keys(labels).forEach(k=>$("v"+k).textContent=labels[k]($(k).value));
+Object.keys(labels).forEach(k=>$(k).addEventListener("input",sync));sync();
+$("spd").addEventListener("change",()=>mode==="3d"?setLen3d():setLen2d());$("rot").addEventListener("change",setLen3d);
+$("clay").onchange=applyClay;
+Object.keys(PRESETS).forEach(n=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{const p=PRESETS[n];for(const k in p){const e=$(k);if(e.type==="checkbox")e.checked=p[k];else e.value=p[k]}sync()};$("presets").append(b)});
+const drop=$("drop");drop.onclick=()=>$("file").click();drop.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("file").click()}};
+$("file").onchange=e=>loadFile(e.target.files[0]);
+["dragenter","dragover"].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.add("over")}));
+["dragleave","drop"].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.remove("over")}));
+window.addEventListener("dragover",e=>e.preventDefault());window.addEventListener("drop",e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])});
+$("demo").onclick=()=>mode==="3d"?demo3d():demo2d();
+$("tab2d").onclick=()=>{setMode("2d");if(!frames.length)demo2d()};$("tab3d").onclick=()=>{if(!T||!T.obj)demo3d();else setMode("3d")};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"Pause":"Play"};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(lastText.replace(/ +$/gm,""));toast("Copied current frame")}catch{toast("Copy blocked by the browser")}};
+$("png").onclick=()=>out.toBlob(b=>download(b,"ascii-frame.png"));
+$("gif").onclick=()=>exportGif().catch(e=>{console.error(e);toast("GIF export failed")});
+$("html").onclick=()=>exportHtml();$("webm").onclick=()=>recordVideo();
+
+demo2d();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
